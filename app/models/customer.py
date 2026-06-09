@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field, EmailStr
 from datetime import datetime
 
 from app.models.enums import (
-    UserRole, Gender, ActivityLevel, CustomerStatus,
+    UserRole, UserStatus, Gender, ActivityLevel, CustomerStatus,
     ChronicDisease
 )
 

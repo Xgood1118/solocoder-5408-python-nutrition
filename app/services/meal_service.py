@@ -113,6 +113,8 @@ class MealService:
 
     @staticmethod
     def _calculate_meal_feedback(meal: Meal) -> MealFeedback:
+        from app.services.rule_service import rule_service
+
         profile = customer_service.get_profile_by_customer_id(meal.customer_id)
         if not profile or not profile.recommended:
             return MealFeedback(
@@ -150,22 +152,59 @@ class MealService:
         chronic_warnings = []
         suggestions = []
 
+        rule_results = rule_service.evaluate_meal_rules(meal, profile)
+        has_high_severity = False
+        has_medium_severity = False
+
+        for result in rule_results:
+            if result.triggered:
+                chronic_warnings.append(result.message)
+                if result.severity == "high":
+                    has_high_severity = True
+                elif result.severity == "medium":
+                    has_medium_severity = True
+
+        if has_high_severity:
+            overall_color = "red"
+        elif has_medium_severity and overall_color == "green":
+            overall_color = "yellow"
+
         if ChronicDisease.DIABETES in profile.chronic_diseases:
             if summary.total_gl and summary.total_gl > 20:
-                chronic_warnings.append(f"血糖负荷过高 (GL={summary.total_gl:.1f})，可能导致血糖飙升")
+                if not any("血糖负荷过高" in w for w in chronic_warnings):
+                    chronic_warnings.append(f"血糖负荷过高 (GL={summary.total_gl:.1f})，可能导致血糖飙升")
                 suggestions.append("建议减少精制碳水，增加膳食纤维摄入")
             elif summary.total_gl and summary.total_gl > 10:
                 suggestions.append(f"血糖负荷中等 (GL={summary.total_gl:.1f})，注意搭配蛋白质和蔬菜")
 
         if ChronicDisease.HYPERTENSION in profile.chronic_diseases:
             if summary.total_sodium > 800:
-                chronic_warnings.append(f"钠摄入偏高 ({summary.total_sodium:.0f}mg)，注意控制盐摄入")
+                if not any("钠摄入偏高" in w for w in chronic_warnings):
+                    chronic_warnings.append(f"钠摄入偏高 ({summary.total_sodium:.0f}mg)，注意控制盐摄入")
                 suggestions.append("建议选择低钠食物，避免腌制食品")
 
         if ChronicDisease.GOUT in profile.chronic_diseases:
             if summary.total_purine > 150:
-                chronic_warnings.append(f"嘌呤摄入偏高 ({summary.total_purine:.0f}mg)，可能诱发痛风")
+                if not any("嘌呤摄入偏高" in w for w in chronic_warnings):
+                    chronic_warnings.append(f"嘌呤摄入偏高 ({summary.total_purine:.0f}mg)，可能诱发痛风")
                 suggestions.append("建议减少高嘌呤食物，多喝水")
+
+        customer_allergens = set(a.lower() for a in profile.allergens)
+        allergen_foods = []
+        for item in meal.items:
+            food = food_service.get_food(item.food_id)
+            if food:
+                food_allergens = set(a.lower() for a in food.allergens)
+                matched = food_allergens & customer_allergens
+                if matched:
+                    allergen_foods.append(f"{food.name}({', '.join(matched)})")
+
+        if allergen_foods:
+            chronic_warnings.append(
+                f"⚠️ 过敏原警告：以下食物含有您的过敏原 - {', '.join(allergen_foods)}"
+            )
+            suggestions.append("请避免食用含有过敏原的食物，如有不适请及时就医")
+            overall_color = "red"
 
         return MealFeedback(
             overall=FeedbackColor(overall_color),

@@ -9,6 +9,12 @@ class UserRole(str, Enum):
     CUSTOMER = "customer"
 
 
+class UserStatus(str, Enum):
+    ACTIVE = "active"
+    INACTIVE = "inactive"
+    RESIGNED = "resigned"
+
+
 class Gender(str, Enum):
     MALE = "male"
     FEMALE = "female"
